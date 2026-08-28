@@ -2,6 +2,10 @@
 
 A self-contained camera-based RC car lap timer designed to run in Safari on an iPhone.
 
+## Access the app:
+**Use the following link to access the app (created from github pages)**
+[justynhross.github.io/iphonelaptimer](https://justynhross.github.io/iphonelaptimer/)
+
 ## What V1 does
 
 - Uses the rear camera.
@@ -19,6 +23,7 @@ A self-contained camera-based RC car lap timer designed to run in Safari on an i
 
 The first detected crossing starts the timer. The second crossing records Lap 1.
 
+<!--
 ## Easiest iPhone test: GitHub Pages
 
 Camera access normally requires HTTPS on iPhone. GitHub Pages is a convenient free host.
@@ -34,7 +39,7 @@ Camera access normally requires HTTPS on iPhone. GitHub Pages is a convenient fr
    - Folder: `/ (root)`
 4. Open the generated `https://YOURNAME.github.io/rc-lap-timer/` address in Safari on the iPhone.
 5. Tap **Start Camera** and allow camera access.
-
+-->
 ## Track setup
 
 1. Mount the phone so the camera remains stationary.
@@ -82,6 +87,7 @@ The app asks for 60 fps but the browser/device decides what it actually provides
 
 For serious millisecond-level race timing, an IR photogate would be a better later-stage design.
 
+<!--
 ## Recommended next test
 
 Before adding more features, collect real-world data:
@@ -96,3 +102,4 @@ Before adding more features, collect real-world data:
 - motion % when the car crosses
 
 Those numbers will tell us how to tune V1.1.
+-->
