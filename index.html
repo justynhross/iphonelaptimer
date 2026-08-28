@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#111827" />
+  <title>RC Lap Timer V1</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f16;
+      --panel: #141a24;
+      --panel-2: #1b2430;
+      --text: #f7f9fc;
+      --muted: #aab4c3;
+      --line: #2a3544;
+      --accent: #64b5f6;
+      --good: #66d99f;
+      --warn: #ffd166;
+      --bad: #ff7b7b;
+      --zone: #57e389;
+      --zone-fill: rgba(87, 227, 137, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      min-height: 100%;
+      padding:
+        max(14px, env(safe-area-inset-top))
+        max(14px, env(safe-area-inset-right))
+        max(22px, env(safe-area-inset-bottom))
+        max(14px, env(safe-area-inset-left));
+    }
+
+    main {
+      width: min(980px, 100%);
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: clamp(1.55rem, 5vw, 2.2rem);
+      line-height: 1.1;
+    }
+
+    .subtitle {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.4;
+    }
+
+    .camera-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background: #000;
+      touch-action: pan-y;
+    }
+
+    video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .camera-placeholder {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      text-align: center;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .detection-zone {
+      position: absolute;
+      left: 45%;
+      top: 20%;
+      width: 10%;
+      height: 60%;
+      border: 3px solid var(--zone);
+      border-radius: 10px;
+      background: var(--zone-fill);
+      box-shadow: 0 0 0 1px rgba(0,0,0,.5);
+      cursor: move;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .detection-zone::before {
+      content: "TIMING ZONE";
+      position: absolute;
+      top: -28px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 3px 7px;
+      white-space: nowrap;
+      border-radius: 6px;
+      background: rgba(0,0,0,.72);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+
+    .resize-handle {
+      position: absolute;
+      right: -12px;
+      bottom: -12px;
+      width: 28px;
+      height: 28px;
+      border: 3px solid #fff;
+      border-radius: 50%;
+      background: var(--zone);
+      cursor: nwse-resize;
+      touch-action: none;
+    }
+
+    .grid {
+      display: grid;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .metrics {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .metric, .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .metric {
+      padding: 12px;
+      min-width: 0;
+    }
+
+    .metric-label {
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+
+    .metric-value {
+      margin-top: 5px;
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(1.25rem, 5vw, 1.9rem);
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-dot {
+      flex: 0 0 10px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .status-dot.armed { background: var(--good); }
+    .status-dot.motion { background: var(--warn); }
+    .status-dot.locked { background: var(--bad); }
+
+    .panel {
+      padding: 14px;
+    }
+
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+    }
+
+    button {
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 10px 14px;
+      background: var(--panel-2);
+      color: var(--text);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #06111b;
+      border-color: transparent;
+    }
+
+    button.danger {
+      color: #ffd4d4;
+    }
+
+    button:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+
+    .message {
+      min-height: 22px;
+      margin-top: 9px;
+      color: var(--muted);
+      font-size: .88rem;
+      line-height: 1.35;
+    }
+
+    .settings {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .setting label {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 7px;
+      color: var(--muted);
+      font-size: .84rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      min-height: 34px;
+      accent-color: var(--accent);
+    }
+
+    .motion-wrap {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .motion-track {
+      height: 15px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #0d131c;
+    }
+
+    .motion-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--good);
+      transition: width .06s linear;
+    }
+
+    .motion-number {
+      min-width: 60px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+    }
+
+    .small-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 18px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: .82rem;
+    }
+
+    .laps {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .laps th, .laps td {
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--line);
+      text-align: right;
+    }
+
+    .laps th:first-child, .laps td:first-child {
+      text-align: left;
+    }
+
+    .laps th {
+      color: var(--muted);
+      font-size: .75rem;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    .best {
+      color: var(--good);
+      font-weight: 800;
+    }
+
+    .empty {
+      padding: 18px 8px;
+      text-align: center;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    details {
+      margin-top: 12px;
+    }
+
+    summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .tips {
+      color: var(--muted);
+      line-height: 1.45;
+      font-size: .88rem;
+    }
+
+    .tips strong { color: var(--text); }
+
+    canvas#analysisCanvas {
+      display: none;
+    }
+
+    @media (max-width: 700px) {
+      .metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .settings {
+        grid-template-columns: 1fr;
+      }
+
+      .metric-value {
+        font-size: 1.45rem;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .motion-fill { transition: none; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>RC Lap Timer V1</h1>
+  <p class="subtitle">
+    Camera-based automatic lap timing. The first detected crossing starts the clock; every later crossing records a lap.
+  </p>
+
+  <section id="cameraStage" class="camera-stage" aria-label="Camera preview with detection zone">
+    <video id="video" autoplay muted playsinline></video>
+    <div id="cameraPlaceholder" class="camera-placeholder">
+      Tap <strong>Start Camera</strong>, allow camera access, then position the green timing zone over the start/finish line.
+    </div>
+    <div id="detectionZone" class="detection-zone" aria-label="Draggable timing zone">
+      <div id="resizeHandle" class="resize-handle" aria-label="Resize timing zone"></div>
+    </div>
+  </section>
+
+  <section class="grid metrics" aria-label="Timing metrics">
+    <div class="metric">
+      <div class="metric-label">Status</div>
+      <div class="metric-value status-line">
+        <span id="statusDot" class="status-dot"></span>
+        <span id="statusText">IDLE</span>
+      </div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Current</div>
+      <div id="currentLap" class="metric-value">--.---</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Last</div>
+      <div id="lastLap" class="metric-value">--.---</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Best</div>
+      <div id="bestLap" class="metric-value">--.---</div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="panel">
+      <h2>Session</h2>
+      <div class="actions">
+        <button id="startCameraBtn" class="primary" type="button">Start Camera</button>
+        <button id="calibrateBtn" type="button" disabled>Calibrate Empty Track</button>
+        <button id="sessionBtn" class="primary" type="button" disabled>Start Session</button>
+        <button id="resetBtn" class="danger" type="button" disabled>Reset Session</button>
+        <button id="exportBtn" type="button" disabled>Export CSV</button>
+      </div>
+      <div id="message" class="message" role="status" aria-live="polite">
+        Camera has not started.
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Detection</h2>
+      <div class="settings">
+        <div class="setting">
+          <label for="triggerRange">
+            <span>Trigger threshold</span>
+            <strong><span id="triggerValue">18</span>%</strong>
+          </label>
+          <input id="triggerRange" type="range" min="3" max="60" value="18" step="1" />
+        </div>
+
+        <div class="setting">
+          <label for="resetRange">
+            <span>Clear/reset threshold</span>
+            <strong><span id="resetValue">7</span>%</strong>
+          </label>
+          <input id="resetRange" type="range" min="1" max="35" value="7" step="1" />
+        </div>
+
+        <div class="setting">
+          <label for="minLapRange">
+            <span>Minimum lap time</span>
+            <strong><span id="minLapValue">3.0</span>s</strong>
+          </label>
+          <input id="minLapRange" type="range" min="0.5" max="30" value="3" step="0.5" />
+        </div>
+      </div>
+
+      <div class="motion-wrap">
+        <div class="motion-track" aria-label="Motion score">
+          <div id="motionFill" class="motion-fill"></div>
+        </div>
+        <div id="motionNumber" class="motion-number">0.0%</div>
+      </div>
+
+      <div class="small-row">
+        <span>Camera FPS: <strong id="fpsValue">--</strong></span>
+        <span>Requested: <strong>60 fps</strong></span>
+        <span>Timing source: <strong id="timingSource">--</strong></span>
+        <span>Wake lock: <strong id="wakeStatus">Off</strong></span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Laps</h2>
+      <div id="lapTableWrap">
+        <div class="empty">No laps yet. The first crossing starts the timer.</div>
+      </div>
+    </div>
+  </section>
+
+  <details>
+    <summary>Setup tips</summary>
+    <div class="tips">
+      <p><strong>1.</strong> Mount the phone so the start/finish area stays still in frame.</p>
+      <p><strong>2.</strong> Make the green zone narrow and place it where only the car should cross.</p>
+      <p><strong>3.</strong> With the track empty, tap <strong>Calibrate Empty Track</strong>.</p>
+      <p><strong>4.</strong> Tap <strong>Start Session</strong>. The first crossing starts timing; the second crossing becomes Lap 1.</p>
+      <p><strong>5.</strong> If it false-triggers, raise the trigger threshold. If it misses the car, lower it.</p>
+      <p><strong>6.</strong> Keep the reset threshold comfortably below the trigger threshold.</p>
+    </div>
+  </details>
+
+  <canvas id="analysisCanvas" width="96" height="64"></canvas>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const video = document.getElementById("video");
+  const cameraStage = document.getElementById("cameraStage");
+  const cameraPlaceholder = document.getElementById("cameraPlaceholder");
+  const detectionZone = document.getElementById("detectionZone");
+  const resizeHandle = document.getElementById("resizeHandle");
+  const analysisCanvas = document.getElementById("analysisCanvas");
+  const ctx = analysisCanvas.getContext("2d", { willReadFrequently: true });
+
+  const startCameraBtn = document.getElementById("startCameraBtn");
+  const calibrateBtn = document.getElementById("calibrateBtn");
+  const sessionBtn = document.getElementById("sessionBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const exportBtn = document.getElementById("exportBtn");
+
+  const statusText = document.getElementById("statusText");
+  const statusDot = document.getElementById("statusDot");
+  const currentLapEl = document.getElementById("currentLap");
+  const lastLapEl = document.getElementById("lastLap");
+  const bestLapEl = document.getElementById("bestLap");
+  const messageEl = document.getElementById("message");
+  const motionFill = document.getElementById("motionFill");
+  const motionNumber = document.getElementById("motionNumber");
+  const fpsValue = document.getElementById("fpsValue");
+  const timingSourceEl = document.getElementById("timingSource");
+  const wakeStatusEl = document.getElementById("wakeStatus");
+  const lapTableWrap = document.getElementById("lapTableWrap");
+
+  const triggerRange = document.getElementById("triggerRange");
+  const resetRange = document.getElementById("resetRange");
+  const minLapRange = document.getElementById("minLapRange");
+  const triggerValue = document.getElementById("triggerValue");
+  const resetValue = document.getElementById("resetValue");
+  const minLapValue = document.getElementById("minLapValue");
+
+  const ANALYSIS_W = 96;
+  const ANALYSIS_H = 64;
+  const PIXEL_DELTA = 24;
+  const TRIGGER_FRAMES = 2;
+  const CLEAR_FRAMES = 3;
+  const BACKGROUND_ALPHA = 0.015;
+
+  let stream = null;
+  let cameraRunning = false;
+  let calibrated = false;
+  let baseline = null;
+
+  let sessionActive = false;
+  let zoneClear = true;
+  let aboveFrames = 0;
+  let clearFrames = 0;
+
+  let timingMode = null;
+  let lastTriggerFrameTs = null;
+  let lastTriggerPerfTs = null;
+  let currentLapStartPerfTs = null;
+  let laps = [];
+  let bestLap = null;
+
+  let frameCount = 0;
+  let fpsWindowStart = performance.now();
+  let measuredFps = 0;
+
+  let wakeLock = null;
+
+  const zone = { x: 0.45, y: 0.20, w: 0.10, h: 0.60 };
+  let dragState = null;
+
+  function clamp(n, min, max) {
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function formatLap(ms) {
+    if (!Number.isFinite(ms)) return "--.---";
+    return (ms / 1000).toFixed(3);
+  }
+
+  function setMessage(text) {
+    messageEl.textContent = text;
+  }
+
+  function thresholds() {
+    let trigger = Number(triggerRange.value);
+    let reset = Number(resetRange.value);
+    if (reset >= trigger) {
+      reset = Math.max(1, trigger - 1);
+      resetRange.value = String(reset);
+      resetValue.textContent = String(reset);
+    }
+    return {
+      trigger,
+      reset,
+      minLapMs: Number(minLapRange.value) * 1000
+    };
+  }
+
+  function updateSettingLabels() {
+    triggerValue.textContent = triggerRange.value;
+    resetValue.textContent = resetRange.value;
+    minLapValue.textContent = Number(minLapRange.value).toFixed(1);
+    thresholds();
+  }
+
+  triggerRange.addEventListener("input", updateSettingLabels);
+  resetRange.addEventListener("input", updateSettingLabels);
+  minLapRange.addEventListener("input", updateSettingLabels);
+
+  function applyZone() {
+    detectionZone.style.left = `${zone.x * 100}%`;
+    detectionZone.style.top = `${zone.y * 100}%`;
+    detectionZone.style.width = `${zone.w * 100}%`;
+    detectionZone.style.height = `${zone.h * 100}%`;
+  }
+
+  function startPointerInteraction(e, mode) {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = cameraStage.getBoundingClientRect();
+    dragState = {
+      mode,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      stageW: rect.width,
+      stageH: rect.height,
+      zone: { ...zone }
+    };
+    detectionZone.setPointerCapture(e.pointerId);
+  }
+
+  detectionZone.addEventListener("pointerdown", (e) => {
+    if (e.target === resizeHandle) return;
+    startPointerInteraction(e, "move");
+  });
+
+  resizeHandle.addEventListener("pointerdown", (e) => {
+    startPointerInteraction(e, "resize");
+  });
+
+  detectionZone.addEventListener("pointermove", (e) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+
+    const dx = (e.clientX - dragState.startX) / dragState.stageW;
+    const dy = (e.clientY - dragState.startY) / dragState.stageH;
+    const minW = 0.035;
+    const minH = 0.06;
+
+    if (dragState.mode === "move") {
+      zone.x = clamp(dragState.zone.x + dx, 0, 1 - zone.w);
+      zone.y = clamp(dragState.zone.y + dy, 0, 1 - zone.h);
+    } else {
+      zone.w = clamp(dragState.zone.w + dx, minW, 1 - zone.x);
+      zone.h = clamp(dragState.zone.h + dy, minH, 1 - zone.y);
+    }
+
+    applyZone();
+
+    if (calibrated) {
+      calibrated = false;
+      baseline = null;
+      sessionActive = false;
+      sessionBtn.textContent = "Start Session";
+      sessionBtn.disabled = true;
+      releaseWakeLock();
+      setMessage("Timing zone changed. Recalibrate with the track empty.");
+      statusText.textContent = "NEEDS CAL";
+      statusDot.className = "status-dot";
+    }
+  });
+
+  function endPointerInteraction(e) {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    try { detectionZone.releasePointerCapture(e.pointerId); } catch (_) {}
+    dragState = null;
+  }
+
+  detectionZone.addEventListener("pointerup", endPointerInteraction);
+  detectionZone.addEventListener("pointercancel", endPointerInteraction);
+
+  function getSourceRect() {
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return null;
+
+    const sx = clamp(Math.round(zone.x * vw), 0, vw - 1);
+    const sy = clamp(Math.round(zone.y * vh), 0, vh - 1);
+    return {
+      sx,
+      sy,
+      sw: clamp(Math.round(zone.w * vw), 1, vw - sx),
+      sh: clamp(Math.round(zone.h * vh), 1, vh - sy)
+    };
+  }
+
+  function sampleGray() {
+    const src = getSourceRect();
+    if (!src) return null;
+
+    ctx.drawImage(
+      video,
+      src.sx, src.sy, src.sw, src.sh,
+      0, 0, ANALYSIS_W, ANALYSIS_H
+    );
+
+    const pixels = ctx.getImageData(0, 0, ANALYSIS_W, ANALYSIS_H).data;
+    const gray = new Uint8Array(ANALYSIS_W * ANALYSIS_H);
+
+    for (let i = 0, p = 0; i < pixels.length; i += 4, p++) {
+      gray[p] = Math.round(
+        pixels[i] * 0.299 +
+        pixels[i + 1] * 0.587 +
+        pixels[i + 2] * 0.114
+      );
+    }
+    return gray;
+  }
+
+  function calculateMotion(current) {
+    if (!baseline || !current) return 0;
+    let changed = 0;
+
+    for (let i = 0; i < current.length; i++) {
+      if (Math.abs(current[i] - baseline[i]) >= PIXEL_DELTA) changed++;
+    }
+
+    return (changed / current.length) * 100;
+  }
+
+  function adaptBaseline(current) {
+    if (!baseline || !current) return;
+
+    for (let i = 0; i < current.length; i++) {
+      baseline[i] = Math.round(
+        baseline[i] * (1 - BACKGROUND_ALPHA) +
+        current[i] * BACKGROUND_ALPHA
+      );
+    }
+  }
+
+  function chooseTimingMode(metadata) {
+    if (timingMode) return;
+
+    if (metadata && Number.isFinite(metadata.captureTime)) {
+      timingMode = "captureTime";
+      timingSourceEl.textContent = "camera capture";
+    } else if (metadata && Number.isFinite(metadata.mediaTime)) {
+      timingMode = "mediaTime";
+      timingSourceEl.textContent = "video frame";
+    } else {
+      timingMode = "callback";
+      timingSourceEl.textContent = "performance clock";
+    }
+  }
+
+  function getFrameTimestamp(now, metadata) {
+    chooseTimingMode(metadata);
+
+    if (timingMode === "captureTime" && Number.isFinite(metadata?.captureTime)) {
+      return metadata.captureTime;
+    }
+    if (timingMode === "mediaTime" && Number.isFinite(metadata?.mediaTime)) {
+      return metadata.mediaTime * 1000;
+    }
+    return now;
+  }
+
+  function triggerCrossing(frameTs, perfTs) {
+    const firstCrossing = lastTriggerFrameTs === null;
+
+    if (firstCrossing) {
+      lastTriggerFrameTs = frameTs;
+      lastTriggerPerfTs = perfTs;
+      currentLapStartPerfTs = perfTs;
+      zoneClear = false;
+      aboveFrames = 0;
+      clearFrames = 0;
+      setMessage("Start crossing detected. Timing Lap 1.");
+      return;
+    }
+
+    const lapMs = frameTs - lastTriggerFrameTs;
+
+    if (!Number.isFinite(lapMs) || lapMs <= 0) {
+      setMessage("Ignored one invalid camera timestamp.");
+      return;
+    }
+
+    laps.push({
+      number: laps.length + 1,
+      ms: lapMs
+    });
+
+    if (bestLap === null || lapMs < bestLap) bestLap = lapMs;
+
+    lastTriggerFrameTs = frameTs;
+    lastTriggerPerfTs = perfTs;
+    currentLapStartPerfTs = perfTs;
+
+    zoneClear = false;
+    aboveFrames = 0;
+    clearFrames = 0;
+
+    lastLapEl.textContent = formatLap(lapMs);
+    bestLapEl.textContent = formatLap(bestLap);
+    exportBtn.disabled = false;
+    renderLaps();
+    beep();
+
+    setMessage(`Lap ${laps.length}: ${formatLap(lapMs)} s`);
+  }
+
+  function renderLaps() {
+    if (!laps.length) {
+      lapTableWrap.innerHTML = '<div class="empty">No completed laps yet.</div>';
+      return;
+    }
+
+    const best = Math.min(...laps.map(l => l.ms));
+    const rows = [...laps].reverse().map(lap => {
+      const isBest = Math.abs(lap.ms - best) < 0.01;
+      return `
+        <tr>
+          <td>Lap ${lap.number}</td>
+          <td class="${isBest ? "best" : ""}">${formatLap(lap.ms)} s${isBest ? " ★" : ""}</td>
+        </tr>
+      `;
+    }).join("");
+
+    lapTableWrap.innerHTML = `
+      <table class="laps">
+        <thead>
+          <tr><th>Lap</th><th>Time</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  function updateStatus(motionPct, perfTs) {
+    if (!cameraRunning) {
+      statusText.textContent = "IDLE";
+      statusDot.className = "status-dot";
+      return;
+    }
+    if (!calibrated) {
+      statusText.textContent = "NEEDS CAL";
+      statusDot.className = "status-dot";
+      return;
+    }
+    if (!sessionActive) {
+      statusText.textContent = "READY";
+      statusDot.className = "status-dot armed";
+      return;
+    }
+
+    const { trigger, minLapMs } = thresholds();
+    const lockoutDone = lastTriggerPerfTs === null || (perfTs - lastTriggerPerfTs >= minLapMs);
+
+    if (motionPct >= trigger) {
+      statusText.textContent = "MOTION";
+      statusDot.className = "status-dot motion";
+    } else if (!zoneClear || !lockoutDone) {
+      statusText.textContent = "LOCKED";
+      statusDot.className = "status-dot locked";
+    } else {
+      statusText.textContent = "ARMED";
+      statusDot.className = "status-dot armed";
+    }
+  }
+
+  function processDetectionFrame(now, metadata = {}) {
+    if (!cameraRunning || video.readyState < 2) return;
+
+    frameCount++;
+    if (now - fpsWindowStart >= 1000) {
+      measuredFps = frameCount * 1000 / (now - fpsWindowStart);
+      fpsValue.textContent = measuredFps.toFixed(1);
+      frameCount = 0;
+      fpsWindowStart = now;
+    }
+
+    const current = sampleGray();
+    let motionPct = 0;
+
+    if (calibrated && current) {
+      motionPct = calculateMotion(current);
+      motionFill.style.width = `${clamp(motionPct, 0, 100)}%`;
+      motionNumber.textContent = `${motionPct.toFixed(1)}%`;
+
+      const { trigger, reset, minLapMs } = thresholds();
+
+      if (motionPct < reset) {
+        clearFrames++;
+        aboveFrames = 0;
+        if (clearFrames >= CLEAR_FRAMES) {
+          zoneClear = true;
+          if (!sessionActive || lastTriggerPerfTs === null || now - lastTriggerPerfTs >= minLapMs) {
+            adaptBaseline(current);
+          }
+        }
+      } else if (motionPct >= trigger) {
+        aboveFrames++;
+        clearFrames = 0;
+      } else {
+        aboveFrames = 0;
+        clearFrames = 0;
+      }
+
+      if (sessionActive) {
+        const lockoutDone = lastTriggerPerfTs === null || (now - lastTriggerPerfTs >= minLapMs);
+
+        if (zoneClear && lockoutDone && aboveFrames >= TRIGGER_FRAMES) {
+          const frameTs = getFrameTimestamp(now, metadata);
+          triggerCrossing(frameTs, now);
+        }
+      }
+
+      updateStatus(motionPct, now);
+    } else {
+      motionFill.style.width = "0%";
+      motionNumber.textContent = "0.0%";
+      updateStatus(0, now);
+    }
+  }
+
+  function frameLoop(now, metadata) {
+    processDetectionFrame(now, metadata || {});
+    if (cameraRunning && "requestVideoFrameCallback" in HTMLVideoElement.prototype) {
+      video.requestVideoFrameCallback(frameLoop);
+    }
+  }
+
+  function fallbackLoop(now) {
+    processDetectionFrame(now, {});
+    if (cameraRunning) requestAnimationFrame(fallbackLoop);
+  }
+
+  async function startCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMessage("This browser does not expose camera access. Use Safari over HTTPS.");
+      return;
+    }
+
+    startCameraBtn.disabled = true;
+    setMessage("Requesting rear camera...");
+
+    const preferred = {
+      audio: false,
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        frameRate: { ideal: 60, max: 60 }
+      }
+    };
+
+    const fallback = {
+      audio: false,
+      video: { facingMode: { ideal: "environment" } }
+    };
+
+    try {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(preferred);
+      } catch (_) {
+        stream = await navigator.mediaDevices.getUserMedia(fallback);
+      }
+
+      video.srcObject = stream;
+      await video.play();
+
+      if (video.videoWidth && video.videoHeight) {
+        cameraStage.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+      }
+
+      cameraRunning = true;
+      cameraPlaceholder.style.display = "none";
+      startCameraBtn.textContent = "Camera Running";
+      startCameraBtn.disabled = true;
+      calibrateBtn.disabled = false;
+      statusText.textContent = "NEEDS CAL";
+      setMessage("Position the green timing zone, make sure the track is empty, then calibrate.");
+
+      const track = stream.getVideoTracks()[0];
+      const settings = track?.getSettings?.();
+      if (settings?.frameRate) {
+        setMessage(`Camera ready at about ${settings.frameRate.toFixed(0)} fps. Position the zone, then calibrate.`);
+      }
+
+      frameCount = 0;
+      fpsWindowStart = performance.now();
+
+      if ("requestVideoFrameCallback" in HTMLVideoElement.prototype) {
+        video.requestVideoFrameCallback(frameLoop);
+      } else {
+        requestAnimationFrame(fallbackLoop);
+      }
+    } catch (err) {
+      console.error(err);
+      startCameraBtn.disabled = false;
+      startCameraBtn.textContent = "Start Camera";
+      setMessage(
+        "Camera could not start. On iPhone, open this page in Safari over HTTPS and allow camera permission."
+      );
+    }
+  }
+
+  function calibrate() {
+    if (!cameraRunning || video.readyState < 2) {
+      setMessage("Start the camera first.");
+      return;
+    }
+
+    const sample = sampleGray();
+    if (!sample) {
+      setMessage("Could not read the camera image yet. Try calibration again.");
+      return;
+    }
+
+    baseline = new Uint8Array(sample);
+    calibrated = true;
+    zoneClear = true;
+    aboveFrames = 0;
+    clearFrames = 0;
+    sessionActive = false;
+    timingMode = null;
+    timingSourceEl.textContent = "--";
+    lastTriggerFrameTs = null;
+    lastTriggerPerfTs = null;
+    currentLapStartPerfTs = null;
+    currentLapEl.textContent = "--.---";
+    releaseWakeLock();
+
+    sessionBtn.disabled = false;
+    sessionBtn.textContent = "Start Session";
+    resetBtn.disabled = false;
+    statusText.textContent = "READY";
+    statusDot.className = "status-dot armed";
+    setMessage("Calibrated. Keep the track clear, then start the session.");
+  }
+
+  async function requestWakeLock() {
+    if (!("wakeLock" in navigator)) {
+      wakeStatusEl.textContent = "Unavailable";
+      return;
+    }
+
+    try {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeStatusEl.textContent = "On";
+      wakeLock.addEventListener("release", () => {
+        wakeStatusEl.textContent = "Off";
+      });
+    } catch (_) {
+      wakeStatusEl.textContent = "Unavailable";
+    }
+  }
+
+  async function releaseWakeLock() {
+    if (!wakeLock) return;
+    try { await wakeLock.release(); } catch (_) {}
+    wakeLock = null;
+    wakeStatusEl.textContent = "Off";
+  }
+
+  function startSession() {
+    if (!calibrated) {
+      setMessage("Calibrate the empty track first.");
+      return;
+    }
+
+    if (sessionActive) {
+      sessionActive = false;
+      sessionBtn.textContent = "Start Session";
+      lastTriggerFrameTs = null;
+      lastTriggerPerfTs = null;
+      currentLapStartPerfTs = null;
+      currentLapEl.textContent = "--.---";
+      setMessage("Session stopped. The next start will use the next crossing as a fresh timing start.");
+      releaseWakeLock();
+      updateStatus(0, performance.now());
+      return;
+    }
+
+    sessionActive = true;
+    sessionBtn.textContent = "Stop Session";
+    try {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioContext.state === "suspended") audioContext.resume();
+    } catch (_) {}
+    zoneClear = true;
+    aboveFrames = 0;
+    clearFrames = 0;
+    setMessage("Armed. The first crossing starts the timer.");
+    requestWakeLock();
+  }
+
+  function resetSession() {
+    sessionActive = false;
+    laps = [];
+    bestLap = null;
+    lastTriggerFrameTs = null;
+    lastTriggerPerfTs = null;
+    currentLapStartPerfTs = null;
+    timingMode = null;
+    timingSourceEl.textContent = "--";
+
+    zoneClear = true;
+    aboveFrames = 0;
+    clearFrames = 0;
+
+    currentLapEl.textContent = "--.---";
+    lastLapEl.textContent = "--.---";
+    bestLapEl.textContent = "--.---";
+    renderLaps();
+
+    exportBtn.disabled = true;
+    sessionBtn.textContent = "Start Session";
+    sessionBtn.disabled = !calibrated;
+    setMessage(calibrated ? "Session reset. Ready to start." : "Session reset. Recalibrate first.");
+    releaseWakeLock();
+    updateStatus(0, performance.now());
+  }
+
+  function exportCsv() {
+    if (!laps.length) return;
+
+    const lines = ["Lap,Time (s)"];
+    for (const lap of laps) {
+      lines.push(`${lap.number},${(lap.ms / 1000).toFixed(3)}`);
+    }
+
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rc-laps-${new Date().toISOString().replace(/[:.]/g, "-")}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  let audioContext = null;
+  function beep() {
+    try {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioContext.state === "suspended") audioContext.resume();
+
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.06, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.09);
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+      osc.start();
+      osc.stop(audioContext.currentTime + 0.09);
+    } catch (_) {}
+  }
+
+  function liveTimerLoop() {
+    if (sessionActive && currentLapStartPerfTs !== null) {
+      const elapsed = performance.now() - currentLapStartPerfTs;
+      currentLapEl.textContent = formatLap(elapsed);
+    }
+    requestAnimationFrame(liveTimerLoop);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && sessionActive) {
+      requestWakeLock();
+    }
+  });
+
+  window.addEventListener("beforeunload", () => {
+    if (stream) {
+      for (const track of stream.getTracks()) track.stop();
+    }
+  });
+
+  startCameraBtn.addEventListener("click", startCamera);
+  calibrateBtn.addEventListener("click", calibrate);
+  sessionBtn.addEventListener("click", startSession);
+  resetBtn.addEventListener("click", resetSession);
+  exportBtn.addEventListener("click", exportCsv);
+
+  applyZone();
+  updateSettingLabels();
+  renderLaps();
+  requestAnimationFrame(liveTimerLoop);
+})();
+</script>
+</body>
+</html>
